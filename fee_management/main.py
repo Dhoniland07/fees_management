@@ -21,20 +21,16 @@ st.set_page_config(
     layout="wide"
 )
 
-LOGO_PATH = r"C:\Users\Hp\Downloads\logo.jpeg"
+import base64
+from pathlib import Path
 
-create_tables()
+BASE_DIR = Path(__file__).resolve().parent
+LOGO_PATH = BASE_DIR / "logo.jpeg"
 
-# LOGO
 encoded_logo = ""
-
-if os.path.exists(LOGO_PATH):
-    with open(LOGO_PATH, "rb") as image_file:
-        encoded_logo = base64.b64encode(
-            image_file.read()
-        ).decode()
-
-    st.image(LOGO_PATH, width=150)
+if LOGO_PATH.exists():
+    encoded_logo = base64.b64encode(LOGO_PATH.read_bytes()).decode()
+    st.image(str(LOGO_PATH), width=150)
 else:
     st.warning("Logo not found. Check the logo path.")
 
