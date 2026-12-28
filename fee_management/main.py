@@ -21,23 +21,12 @@ st.set_page_config(
     layout="wide"
 )
 
-LOGO_PATH = r"C:\Users\Hp\Downloads\logo.jpeg"
-
-create_tables()
-
-# LOGO
-encoded_logo = ""
+LOGO_PATH = "logo.jpeg"
 
 if os.path.exists(LOGO_PATH):
-    with open(LOGO_PATH, "rb") as image_file:
-        encoded_logo = base64.b64encode(
-            image_file.read()
-        ).decode()
-
     st.image(LOGO_PATH, width=150)
 else:
-    st.warning("Logo not found. Check the logo path.")
-
+    st.warning("Logo not found. Check logo.jpeg in GitHub.")
 # HEADER
 st.title("NEW VISION SCHOOL (N.V.S)")
 st.subheader("School Fee Management System")
