@@ -4,17 +4,27 @@ import sqlite3
 import json
 import pandas as pd
 
-DB_NAME = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "school_fees.db"
-)
+# Database path
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DB_NAME = os.path.join(BASE_DIR, "school_fees.db")
 
 
+# Database connection
 def get_connection():
-    return sqlite3.connect(DB_NAME)
+    try:
+        conn = sqlite3.connect(DB_NAME, timeout=30)
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+    except sqlite3.Error as e:
+        raise RuntimeError(f"Database connection error: {e}")
 
 
+# Create database tables
 def create_tables():
+
+    os.makedirs(BASE_DIR, exist_ok=True)
+
     with get_connection() as conn:
 
         conn.execute("""
@@ -56,42 +66,62 @@ def create_tables():
         """)
 
 
+# Get all students
 def get_students():
+
     with get_connection() as conn:
+
         return pd.read_sql_query(
-            "SELECT * FROM students ORDER BY student_name",
+            """
+            SELECT *
+            FROM students
+            ORDER BY student_name
+            """,
             conn
         )
 
 
+# Get fee structure
 def get_fee_structure(admission_no, session):
+
     with get_connection() as conn:
-        return pd.read_sql_query("""
-            SELECT description AS Description,
-                   due AS Due,
-                   concession AS Concession
+
+        return pd.read_sql_query(
+            """
+            SELECT
+                description AS Description,
+                due AS Due,
+                concession AS Concession
             FROM fee_structure
             WHERE TRIM(admission_no) = ?
             AND TRIM(session) = ?
             ORDER BY id
-        """, conn, params=(
-            str(admission_no).strip(),
-            str(session).strip()
-        ))
+            """,
+            conn,
+            params=(
+                str(admission_no).strip(),
+                str(session).strip()
+            )
+        )
 
 
+# Get paid amount by fee description
 def get_paid_by_description(admission_no, session):
 
     with get_connection() as conn:
-        rows = conn.execute("""
+
+        rows = conn.execute(
+            """
             SELECT fee_details
             FROM payments
-            WHERE admission_no = ?
-            AND session = ?
-        """, (
-            str(admission_no).strip(),
-            str(session).strip()
-        )).fetchall()
+            WHERE TRIM(admission_no) = ?
+            AND TRIM(session) = ?
+            """,
+            (
+                str(admission_no).strip(),
+                str(session).strip()
+            )
+        ).fetchall()
 
     paid_totals = {}
 
@@ -102,18 +132,28 @@ def get_paid_by_description(admission_no, session):
 
         try:
             fee_rows = json.loads(fee_json)
+
+            if not isinstance(fee_rows, list):
+                continue
+
         except (TypeError, json.JSONDecodeError):
             continue
 
         for row in fee_rows:
 
+            if not isinstance(row, dict):
+                continue
+
             description = str(
                 row.get("Description", "Other")
-            )
+            ).strip()
 
-            amount = int(
-                float(row.get("Paid", 0) or 0)
-            )
+            try:
+                amount = int(
+                    float(row.get("Paid", 0) or 0)
+                )
+            except (ValueError, TypeError):
+                amount = 0
 
             paid_totals[description] = (
                 paid_totals.get(description, 0) + amount
@@ -122,15 +162,21 @@ def get_paid_by_description(admission_no, session):
     return paid_totals
 
 
+# Calculate fee summary
 def get_fee_summary(admission_no, session):
 
-    fees = get_fee_structure(admission_no, session)
+    fees = get_fee_structure(
+        admission_no,
+        session
+    )
 
     paid_by_description = get_paid_by_description(
-        admission_no, session
+        admission_no,
+        session
     )
 
     if fees.empty:
+
         return fees, 0, 0, 0, 0
 
     fees["Paid"] = (
@@ -141,15 +187,33 @@ def get_fee_summary(admission_no, session):
     )
 
     fees["Remaining"] = (
-        fees["Due"] -
-        fees["Concession"] -
-        fees["Paid"]
+        fees["Due"]
+        - fees["Concession"]
+        - fees["Paid"]
     ).clip(lower=0)
+
+    total_due = int(fees["Due"].sum())
+
+    total_concession = int(
+        fees["Concession"].sum()
+    )
+
+    total_paid = int(
+        fees["Paid"].sum()
+    )
+
+    total_remaining = int(
+        fees["Remaining"].sum()
+    )
 
     return (
         fees,
-        int(fees["Due"].sum()),
-        int(fees["Concession"].sum()),
-        int(fees["Paid"].sum()),
-        int(fees["Remaining"].sum())
+        total_due,
+        total_concession,
+        total_paid,
+        total_remaining
     )
+
+
+# Automatically create tables when database.py is imported
+create_tables()
